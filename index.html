@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>詞彙拉霸抽籤</title>
+<meta name="claude:search" content="一個詞彙抽籤工具：按開始後畫面快速滾動，2 秒後自動停下並隨機揭曉一個詞彙，字體自動放大到填滿框。可自訂詞組清單、設定抽過的不再出現，並可將畫面旋轉 90 度方便橫拿手機或舉在頭上猜詞。淺藍白色的簡潔介面，類似拉霸機或籤筒。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 活動現場的輕快抽籤工具，乾淨、醒目
+   IDEA: 拉霸機的單一視窗，盲抽後定格揭曉
+   PICTURE: 中央大白卡片，抽中的詞填滿整個框
+   COLOUR and TYPE: 沿用原稿天空藍 #2B7BB9 + 白，Inter + Noto Sans TC
+   LAYOUT: 頂列 → 大卡片 → 單一主按鈕；旋轉 90° 時改為精簡橫向版 */
+:root{color-scheme:light dark;
+--bg:light-dark(#F4F9FD,#0E1A25);--bg2:light-dark(#EAF3FB,#0A141D);--card:light-dark(#fff,#132331);
+--line:light-dark(#DCEBFA,#22394D);--ink:light-dark(#1E293B,#E6EEF6);--mute:light-dark(#64748B,#94A8BB);
+--sky:light-dark(#2B7BB9,#5AA3DC);--skyH:light-dark(#22659A,#7BB7E4);--soft:light-dark(#F4F9FD,#18293A);
+--stop:#E11D48;--stopH:#BE123C}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent}
+body{font:16px/1.55 "Inter","Noto Sans TC",system-ui,sans-serif}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--sky) 45%,transparent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#shell{position:fixed;top:0;left:0;width:100vw;height:100dvh;display:flex;flex-direction:column;
+background:linear-gradient(180deg,var(--bg),var(--bg2));overflow:hidden;
+padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#shell.rot{top:50%;left:50%;transform:translate(-50%,-50%) rotate(90deg);padding:0}
+header{width:100%;max-width:1040px;margin:0 auto;padding:18px 18px 6px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:42px;height:42px;flex:none;border-radius:14px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;color:var(--sky)}
+h1{margin:0;font-size:19px;font-weight:700;white-space:nowrap}
+.badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.badge{font-size:12px;font-weight:500;padding:1px 9px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--sky);white-space:nowrap}
+.badge.on{background:var(--sky);color:#fff;border-color:var(--sky)}
+.tools{display:flex;gap:8px;flex:none}
+.tbtn{min-height:44px;padding:0 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:500;display:flex;align-items:center;gap:6px;transition:background .2s}
+.tbtn:hover{background:var(--soft)}.tbtn svg{color:var(--sky)}
+.tbtn[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:#fff}.tbtn[aria-pressed=true] svg{color:#fff}
+@media(max-width:520px){.tbtn span{display:none}.tbtn{padding:0 12px}.logo{display:none}}
+</style>
+<div id="shell">
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="4"/><line x1="3" y1="12" x2="21" y2="12" stroke-dasharray="2 2" opacity=".45"/><path d="M8 8.5h8M8 15.5h8"/></svg></div>
+    <div>
+      <h1>詞彙拉霸抽籤</h1>
+      <div class="badges"><span class="badge" id="countBadge">共 0 組詞彙</span><span class="badge" id="poolBadge" hidden></span><span class="badge on" id="rotBadge" hidden>已旋轉 90°</span></div>
+    </div>
+  </div>
+  <div class="tools">
+    <button class="tbtn" id="rotateBtn" type="button" aria-pressed="false" title="旋轉畫面 90°（R 鍵）">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg><span>旋轉 90°</span></button>
+    <button class="tbtn" id="editBtn" type="button" title="編輯詞組">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>編輯詞組</span></button>
+  </div>
+</header>
+
+<style>
+main{flex:1;min-height:0;width:100%;max-width:900px;margin:0 auto;padding:14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(18px,4vh,40px)}
+#card{position:relative;width:100%;background:var(--card);border:1px solid var(--line);border-radius:24px;overflow:hidden;
+box-shadow:0 24px 60px -12px rgba(43,123,185,.16),0 4px 16px -4px rgba(30,41,59,.05)}
+#card::before{content:"";display:block;height:6px;background:linear-gradient(90deg,var(--line),var(--sky),var(--line))}
+#stage{position:relative;height:clamp(220px,42vh,380px);display:flex;align-items:center;justify-content:center;padding:0 clamp(20px,5vw,48px);overflow:hidden;user-select:none;
+-webkit-mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,.45) 10%,#000 24%,#000 76%,rgba(0,0,0,.45) 90%,transparent 100%)}
+.view[hidden]{display:none!important}
+#ready{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.rIcon{width:48px;height:48px;border-radius:16px;background:var(--soft);border:1px solid var(--line);display:grid;place-items:center;color:var(--sky)}
+#ready b{font-size:clamp(24px,4vw,32px);letter-spacing:.04em}
+#ready small{font-size:14px;color:var(--mute)}
+#spin{position:absolute;inset:0;pointer-events:none}
+.layer{position:absolute;inset:0;will-change:transform;animation:streak .42s linear infinite}
+.layer.b{animation-duration:.68s}
+.layer i{position:absolute;border-radius:99px;background:linear-gradient(to bottom,transparent,var(--sky),transparent)}
+@keyframes streak{from{transform:translate3d(0,-100%,0)}to{transform:translate3d(0,100%,0)}}
+#focusBar{position:absolute;left:6%;right:6%;top:50%;height:30%;transform:translateY(-50%);border-radius:18px;border:1px solid color-mix(in srgb,var(--sky) 35%,transparent);background:color-mix(in srgb,var(--sky) 5%,transparent);opacity:0;transition:opacity .2s}
+#result{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+#word{width:100%;text-align:center;font-weight:700;letter-spacing:-.01em;white-space:nowrap;line-height:1.15}
+.pulse{animation:glow .95s cubic-bezier(.22,1,.36,1)}
+@keyframes glow{0%{box-shadow:0 0 0 0 rgba(43,123,185,.48)}40%{box-shadow:0 0 0 18px rgba(43,123,185,.14)}100%{box-shadow:0 0 0 0 rgba(43,123,185,0)}}
+.reveal{animation:rev .36s cubic-bezier(.22,1,.36,1) both}
+@keyframes rev{0%{opacity:0;transform:translateY(16px) scale(.95)}65%{opacity:1;transform:translateY(-2px) scale(1.02)}100%{transform:none}}
+#mainBtn{min-width:min(280px,100%);min-height:60px;padding:0 44px;border-radius:18px;background:var(--sky);color:#fff;font-size:clamp(20px,3vw,24px);font-weight:700;letter-spacing:.2em;
+display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 12px 28px -6px rgba(43,123,185,.44);transition:background .2s,transform .1s}
+#mainBtn:hover{background:var(--skyH)}#mainBtn:active{transform:scale(.98)}
+#mainBtn.stop{background:var(--stop);box-shadow:0 12px 28px -6px rgba(225,29,72,.36)}#mainBtn.stop:hover{background:var(--stopH)}
+#mainBtn:disabled{opacity:.55;cursor:default}
+#mainBtn.busy:disabled{opacity:.85;background:var(--skyH)}
+@media(max-width:520px){#mainBtn{width:100%}}
+/* 橫向精簡版：旋轉 90° 或畫面很矮時 */
+#shell.compact header{max-width:100%;padding:8px 18px 2px}
+#shell.compact .logo{width:32px;height:32px;border-radius:10px}
+#shell.compact h1{font-size:16px}
+#shell.compact .tbtn{min-height:36px;font-size:13px;border-radius:12px}
+#shell.compact main{max-width:100%;padding:4px 18px 10px;gap:10px}
+#shell.compact #card{flex:1 1 auto;min-height:0;max-height:250px;display:flex;flex-direction:column}
+#shell.compact #stage{flex:1;height:auto;min-height:110px}
+#shell.compact #ready small{font-size:12px}
+#shell.compact .rIcon{width:34px;height:34px}
+#shell.compact #mainBtn{width:auto;min-width:230px;min-height:46px;font-size:18px}
+</style>
+<main>
+  <section id="card" aria-live="polite">
+    <div id="stage">
+      <div id="ready" class="view">
+        <div class="rIcon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polygon points="10 8.5 16 12 10 15.5" fill="currentColor" stroke="none"/></svg></div>
+        <b>準備抽籤</b>
+        <small>按「開始」或空白鍵，2 秒後自動揭曉（R 鍵旋轉 90°）</small>
+      </div>
+      <div id="spin" class="view" hidden aria-hidden="true">
+        <div class="layer a" id="layerA"></div><div class="layer b" id="layerB"></div><div id="focusBar"></div>
+      </div>
+      <div id="result" class="view" hidden><div id="word"></div></div>
+    </div>
+  </section>
+  <button id="mainBtn" type="button"><svg id="mainIcon" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span id="mainText">開始</span></button>
+</main>
+
+<style>
+#modal{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(15,23,42,.38);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#modal[hidden]{display:none}
+#dialog{width:100%;max-width:560px;max-height:94%;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:24px;overflow:hidden;box-shadow:0 30px 70px -20px rgba(15,23,42,.4)}
+.mHead,.mFoot{padding:12px 20px;background:var(--soft);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mHead{border-bottom:1px solid var(--line)}.mFoot{border-top:1px solid var(--line);justify-content:flex-end}
+.mHead h2{margin:0;font-size:17px}.mHead p{margin:2px 0 0;font-size:13px;color:var(--mute)}
+.x{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--mute);flex:none}.x:hover{background:var(--card);color:var(--ink)}
+.mBody{padding:16px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+#lineCount{color:var(--sky);font-weight:600}
+.link{color:var(--mute);text-decoration:underline;text-underline-offset:2px;font-size:13px;min-height:32px}.link:hover{color:var(--sky)}
+textarea{width:100%;min-height:150px;resize:vertical;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:16px/1.6 inherit;font-family:inherit}
+textarea:focus{background:var(--card);border-color:var(--sky);outline:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--sky) 15%,transparent)}
+.opt{padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--soft);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.opt strong{color:var(--ink);font-weight:600;display:block;font-size:14px}
+.opt label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.opt input{width:20px;height:20px;margin-top:2px;accent-color:var(--sky);flex:none}
+.sbtn{min-height:40px;padding:0 14px;border-radius:12px;background:var(--card);border:1px solid color-mix(in srgb,var(--sky) 35%,transparent);color:var(--sky);font-size:14px;font-weight:500;white-space:nowrap}
+.sbtn:hover{background:var(--sky);color:#fff}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;font-size:14px;font-weight:600}
+.btn.ghost{background:var(--card);border:1px solid var(--line);color:var(--mute)}
+.btn.pri{background:var(--sky);color:#fff}.btn.pri:hover{background:var(--skyH)}
+#toasts{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;max-width:420px;padding:0 16px;pointer-events:none}
+.toast{padding:9px 16px;border-radius:16px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:500;display:flex;gap:8px;align-items:center;box-shadow:0 12px 30px -10px rgba(15,23,42,.25);transition:opacity .3s,transform .3s}
+.toast.dark{background:#1E293B;color:#fff;border-color:#334155}
+.toast::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--sky);flex:none}
+.toast.hide{opacity:0;transform:translateY(8px)}
+</style>
+<div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div id="dialog">
+    <div class="mHead">
+      <div><h2 id="mTitle">編輯抽籤詞組</h2><p>每行一個詞組，中英文、數字、符號都可以</p></div>
+      <button class="x" id="closeBtn" type="button" aria-label="關閉"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="mBody">
+      <div class="row"><span>詞彙清單（每行一項）</span><span><span id="lineCount">有效詞組：0 組</span> · <button class="link" id="defaultBtn" type="button">重設預設</button></span></div>
+      <textarea id="ta" placeholder="例如：&#10;樂活日&#10;彈性出勤&#10;黃金週"></textarea>
+      <div class="opt">
+        <label><input type="checkbox" id="noRepeat"><span><strong>抽過的不再出現</strong>適合猜詞遊戲，每個詞只抽一次</span></label>
+        <button class="sbtn" id="resetPoolBtn" type="button">重新放回全部詞彙</button>
+      </div>
+      <div class="opt">
+        <span><strong>分享給同事</strong>複製清單傳給對方，對方貼進上面的框按「儲存」即可</span>
+        <button class="sbtn" id="copyBtn" type="button">複製詞組清單</button>
+      </div>
+    </div>
+    <div class="mFoot"><button class="btn ghost" id="cancelBtn" type="button">取消</button><button class="btn pri" id="saveBtn" type="button">儲存詞組</button></div>
+  </div>
+</div>
+<div id="toasts" aria-live="assertive"></div>
+</div>
+
+<script>
+{
+const DEFAULT_WORDS=[
+  '樂活日','彈性出勤','黃金週','創新','旅遊補助','DEI','環保','綠建築','賦能',
+  '新人訓','協同','EAP','誠信','績效面談','年終獎金','共融','訓練教室','Monica','innergie','LD',
+  '人資長','55','特休假'
+];
+const KEY='word_slot_v8';
+const AUTO_MS=2000;
+const $=id=>document.getElementById(id);
+const el={shell:$('shell'),count:$('countBadge'),pool:$('poolBadge'),rotB:$('rotBadge'),rot:$('rotateBtn'),edit:$('editBtn'),
+card:$('card'),stage:$('stage'),ready:$('ready'),spin:$('spin'),A:$('layerA'),B:$('layerB'),bar:$('focusBar'),result:$('result'),word:$('word'),
+btn:$('mainBtn'),icon:$('mainIcon'),text:$('mainText'),modal:$('modal'),ta:$('ta'),lines:$('lineCount'),noRep:$('noRepeat'),toasts:$('toasts')};
+const S={words:[],used:[],noRepeat:false,status:'ready',picked:null,rot:false,raf:0,t0:0,pending:null};
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify({words:S.words,used:S.used,noRepeat:S.noRepeat}))}catch(e){}}
+function load(){
+  const m=(location.hash||'').match(/words=([^&]+)/);
+  if(m){const w=decode(m[1]);if(w&&w.length){S.words=w;return}}
+  try{const d=JSON.parse(localStorage.getItem(KEY)||'null');
+    if(d&&Array.isArray(d.words)&&d.words.length){S.words=d.words;S.used=Array.isArray(d.used)?d.used.filter(x=>d.words.includes(x)):[];S.noRepeat=!!d.noRepeat;return}}catch(e){}
+  S.words=[...DEFAULT_WORDS];
+}
+function decode(s){try{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';
+  const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return parse(new TextDecoder().decode(u))}catch(e){return null}}
+const parse=t=>t.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+const pool=()=>S.noRepeat?S.words.filter(w=>!S.used.includes(w)):S.words;
+
+function toast(msg,dark){const t=document.createElement('div');t.className='toast hide'+(dark?' dark':'');t.textContent=msg;el.toasts.appendChild(t);
+  requestAnimationFrame(()=>t.classList.remove('hide'));setTimeout(()=>{t.classList.add('hide');setTimeout(()=>t.remove(),300)},3000)}
+
+/* 旋轉與尺寸 */
+function vp(){const v=window.visualViewport;return v?{w:Math.round(v.width),h:Math.round(v.height)}:{w:innerWidth,h:innerHeight}}
+function layout(){const {w,h}=vp();const W=S.rot?h:w,H=S.rot?w:h;
+  el.shell.style.width=W+'px';el.shell.style.height=H+'px';
+  el.shell.classList.toggle('compact',S.rot||H<=540);if(S.status==='result')fit()}
+function toggleRot(){S.rot=!S.rot;el.shell.classList.toggle('rot',S.rot);el.rot.setAttribute('aria-pressed',S.rot);el.rotB.hidden=!S.rot;
+  layout();toast(S.rot?'畫面已順時針旋轉 90°':'已恢復正常方向');if(S.status==='result')setTimeout(fit,340)}
+
+/* 字級自動貼合 */
+const ctx=document.createElement('canvas').getContext('2d');
+function fit(){if(!S.picked)return;const cs=getComputedStyle(el.stage);
+  const uw=el.stage.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),uh=el.stage.clientHeight;if(uw<=0||uh<=0)return;
+  ctx.font='700 100px Inter,"Noto Sans TC",sans-serif';const mw=Math.max(1,ctx.measureText(S.picked).width);
+  let fs=Math.min(uw*.94/mw*100,uh*.6,uh<=190?96:132);fs=Math.max(18,Math.floor(fs));el.word.style.fontSize=fs+'px';
+  const real=el.word.scrollWidth;if(real>uw)el.word.style.fontSize=Math.max(16,Math.floor(fs*uw/real*.96))+'px'}
+
+/* 速度線 */
+const lines=(arr)=>arr.map(([l,w,h,t,o])=>`<i style="left:${l}%;width:${w}px;height:${h}%;top:${t}%;opacity:${o}"></i>`).join('');
+el.A.innerHTML=lines([[12,2,42,6,.3],[24,4,56,32,.2],[38,2,38,14,.35],[50,5,65,20,.25],[63,2,46,42,.35],[76,4,52,10,.2],[88,2,40,36,.3]]);
+el.B.innerHTML=lines([[18,3,48,28,.25],[31,2,36,54,.25],[44,3,50,8,.18],[57,3,44,48,.22],[70,2,38,22,.3],[82,3,46,50,.2]]);
+
+function view(m){el.ready.hidden=m!=='ready';el.spin.hidden=m!=='spin';el.result.hidden=m!=='result'}
+function rnd(n){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n}
+function setSpeed(f){el.A.style.animationDuration=(.42/f).toFixed(2)+'s';el.B.style.animationDuration=(.68/f).toFixed(2)+'s'}
+
+function start(){
+  if(!S.words.length){toast('目前沒有詞彙，請先新增詞組');openModal();return}
+  if(!pool().length){toast('全部詞彙都抽過了，請到「編輯詞組」重新放回');return}
+  cancelAnimationFrame(S.raf);el.card.classList.remove('pulse');setSpeed(1);el.spin.style.opacity=1;el.bar.style.opacity=0;
+  S.status='spinning';view('spin');ui();
+  /* 滾動 1.44 秒 + 減速 0.56 秒 = 2 秒自動揭曉 */
+  clearTimeout(S.timer);S.timer=setTimeout(stop,AUTO_MS-560)}
+function stop(){clearTimeout(S.timer);if(S.status!=='spinning')return;const p=pool();S.pending=p[rnd(p.length)];
+  S.status='stopping';S.t0=performance.now();el.bar.style.opacity=1;ui();S.raf=requestAnimationFrame(decel)}
+function decel(now){if(S.status!=='stopping')return;const k=Math.min(1,(now-S.t0)/560),e=1-Math.pow(1-k,4);
+  setSpeed(Math.max(.18,1-e*.82));el.spin.style.opacity=Math.max(.35,1-e*.65);
+  if(k<1){S.raf=requestAnimationFrame(decel);return}
+  S.picked=S.pending;S.status='result';if(S.noRepeat&&!S.used.includes(S.picked)){S.used.push(S.picked);save()}
+  el.word.textContent=S.picked;view('result');fit();
+  for(const [n,c] of [[el.card,'pulse'],[el.word,'reveal']]){n.classList.remove(c);void n.offsetWidth;n.classList.add(c)}
+  ui()}
+function toggle(){if(S.status==='ready'||S.status==='result')start()}
+
+function ui(){el.count.textContent=`共 ${S.words.length} 組詞彙`;
+  el.pool.hidden=!S.noRepeat;el.pool.textContent=`剩 ${pool().length} 組未抽`;
+  const busy=S.status==='spinning'||S.status==='stopping';el.btn.classList.toggle('busy',busy);
+  el.btn.disabled=busy||!S.words.length;
+  el.text.textContent=busy?'抽籤中…':'開始';
+  el.icon.innerHTML=busy?'<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>':'<path d="M8 5v14l11-7z"/>'}
+
+/* 編輯視窗 */
+function openModal(){if(S.status==='spinning'||S.status==='stopping')return;el.ta.value=S.words.join('\n');el.noRep.checked=S.noRepeat;count();el.modal.hidden=false;setTimeout(()=>el.ta.focus(),60)}
+function closeModal(){el.modal.hidden=true;el.edit.focus()}
+function count(){el.lines.textContent=`有效詞組：${parse(el.ta.value).length} 組`}
+function saveWords(){const l=parse(el.ta.value);if(!l.length){toast('請至少輸入 1 組有效詞彙');el.ta.focus();return}
+  const changed=l.join('\n')!==S.words.join('\n');S.words=l;S.noRepeat=el.noRep.checked;
+  if(changed)S.used=[];else S.used=S.used.filter(w=>l.includes(w));
+  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+  S.picked=null;S.status='ready';view('ready');save();ui();closeModal();toast(`已儲存 ${l.length} 組詞彙`,true)}
+async function copyList(){const l=parse(el.ta.value);if(!l.length){toast('請先輸入詞彙');return}
+  const txt=l.join('\n');let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(e){}
+  if(!ok){el.ta.focus();el.ta.select();try{ok=document.execCommand('copy')}catch(e){}}
+  toast(ok?'已複製詞組清單，可以貼給同事了':'無法自動複製，已幫你選取文字，請手動複製',ok)}
+
+el.btn.addEventListener('click',toggle);
+el.rot.addEventListener('click',toggleRot);
+el.edit.addEventListener('click',openModal);
+$('closeBtn').addEventListener('click',closeModal);$('cancelBtn').addEventListener('click',closeModal);
+el.modal.addEventListener('click',e=>{if(e.target===el.modal)closeModal()});
+el.ta.addEventListener('input',count);
+$('defaultBtn').addEventListener('click',()=>{el.ta.value=DEFAULT_WORDS.join('\n');count();toast('已填入預設詞組，按「儲存詞組」套用')});
+$('resetPoolBtn').addEventListener('click',()=>{S.used=[];save();ui();toast('已把全部詞彙放回籤筒')});
+$('copyBtn').addEventListener('click',copyList);
+$('saveBtn').addEventListener('click',saveWords);
+addEventListener('keydown',e=>{
+  if(!el.modal.hidden){if(e.key==='Escape')closeModal();return}
+  const tag=document.activeElement&&document.activeElement.tagName;
+  if(tag==='TEXTAREA'||tag==='INPUT')return;
+  if((e.key==='r'||e.key==='R')&&!e.ctrlKey&&!e.metaKey){e.preventDefault();toggleRot();return}
+  /* 焦點在按鈕上時交給瀏覽器原生點擊，避免同一次按鍵觸發兩次 */
+  if(tag==='BUTTON')return;
+  if(e.code==='Space'||e.key==='Enter'){e.preventDefault();if(!e.repeat)toggle()}
+});
+new ResizeObserver(()=>{if(S.status==='result')fit()}).observe(el.stage);
+addEventListener('resize',layout);
+if(window.visualViewport)visualViewport.addEventListener('resize',layout);
+document.fonts&&document.fonts.ready.then(()=>{if(S.status==='result')fit()});
+
+load();layout();view('ready');ui();
+}
+</script>
+</body>
+</html>
